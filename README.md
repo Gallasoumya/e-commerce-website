@@ -12,11 +12,11 @@ order and pay; the admin manages products, stock and sales.
 - **Services:** Razorpay, SMTP email
 
 ## Roadmap
-- [ ] Weeks 1-2: Setup, database design, authentication
-- [ ] Weeks 3-4: Catalog, search, cart, wishlist
-- [ ] Weeks 5-6: Checkout, payments, orders, inventory
-- [ ] Weeks 7-8: Admin dashboard, reviews, reports, testing, deployment
-- [ ] Phase 2: Recommendations, smart search, support chatbot
+- [ ] Setup, database design, authentication
+- [ ] Catalog, search, cart, wishlist
+- [ ] Checkout, payments, orders, inventory
+- [ ] Admin dashboard, reviews, reports, testing, deployment
+- [ ] AI features: recommendations, smart search, support chatbot
 
 ## Setup
 Instructions will be added once the first module runs.
