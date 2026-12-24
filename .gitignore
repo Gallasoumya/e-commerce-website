@@ -1,22 +1,2 @@
-# secrets and local data
-.env
-uploads/
-project_code.txt
-e-commerce-website/
-
-# python
-venv/
-__pycache__/
-*.pyc
-.pytest_cache/
-.coverage
-
-# editor and OS
-.vscode/
-.idea/
-.DS_Store
-Thumbs.db
-
-# logs and backups
-*.log
-*.sql
+# Created by venv; see https://docs.python.org/3/library/venv.html
+*
