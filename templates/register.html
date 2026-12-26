@@ -1,0 +1,26 @@
+{% extends "base.html" %}
+{% block title %}Create account{% endblock %}
+
+{% block content %}
+<div class="auth-box mx-auto">
+  <h1 class="h3 mb-4">Create your account</h1>
+  <div id="message" class="alert d-none" role="alert"></div>
+  <form id="register-form">
+    <label class="form-label" for="full_name">Full name</label>
+    <input class="form-control mb-3" id="full_name" name="full_name"
+           autocomplete="name" minlength="2" maxlength="100" required>
+
+    <label class="form-label" for="email">Email</label>
+    <input class="form-control mb-3" id="email" name="email" type="email"
+           autocomplete="email" required>
+
+    <label class="form-label" for="password">Password (8 characters or more)</label>
+    <input class="form-control mb-4" id="password" name="password" type="password"
+           autocomplete="new-password" minlength="8" maxlength="128" required>
+
+    <button class="btn btn-brand w-100" type="submit">Create account</button>
+  </form>
+</div>
+{% endblock %}
+
+{% block scripts %}<script src="/static/register.js"></script>{% endblock %}

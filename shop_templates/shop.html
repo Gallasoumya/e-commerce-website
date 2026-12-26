@@ -1,0 +1,114 @@
+{% extends "base.html" %}
+{% block title %}Shop{% endblock %}
+{% block content %}
+<form method="get" class="row g-2 mb-4">
+  <div class="col-md-3">
+    <input name="q" value="{{ q }}" class="form-control" placeholder="Search products">
+  </div>
+  <div class="col-md-2">
+    <select name="category" class="form-select">
+      <option value="">All categories</option>
+      {% for c in categories %}
+      <option value="{{ c.slug }}" {{ "selected" if c.slug == category }}>{{ c.name }}</option>
+      {% endfor %}
+    </select>
+  </div>
+  <div class="col-md-2">
+    <input name="min_price" value="{{ min_price }}" class="form-control" placeholder="Min price">
+  </div>
+  <div class="col-md-2">
+    <input name="max_price" value="{{ max_price }}" class="form-control" placeholder="Max price">
+  </div>
+  <div class="col-md-2">
+    <select name="sort" class="form-select">
+      {% for key, label in sort_choices.items() %}
+      <option value="{{ key }}" {{ "selected" if key == sort }}>{{ label }}</option>
+      {% endfor %}
+    </select>
+  </div>
+  <div class="col-md-1 d-grid">
+    <button class="btn btn-dark">Go</button>
+  </div>
+</form>
+
+<p class="text-muted">{{ total }} product{{ "" if total == 1 else "s" }} found</p>
+
+{% if items %}
+<div class="row row-cols-2 row-cols-md-4 g-3">
+  {% for p in items %}
+  <div class="col">
+    <div class="position-relative h-100">
+      <a href="/shop/{{ p.slug }}" class="text-decoration-none text-dark">
+        <div class="card h-100 shadow-sm">
+          {% if p.images %}
+          <img src="/media/{{ p.images[0].file_path }}" class="card-img-top"
+               style="height:200px;object-fit:cover" alt="{{ p.name }}">
+          {% else %}
+          <div class="bg-secondary-subtle d-flex align-items-center justify-content-center"
+               style="height:200px">No image</div>
+          {% endif %}
+          <div class="card-body">
+            <h6 class="card-title">{{ p.name }}</h6>
+            <p class="fw-bold mb-0">₹{{ "{:,.2f}".format(p.price) }}</p>
+            {% if p.stock == 0 %}<small class="text-danger">Out of stock</small>{% endif %}
+          </div>
+        </div>
+      </a>
+      <button type="button" class="btn btn-light btn-sm position-absolute top-0 end-0 m-2 wish"
+              data-id="{{ p.id }}" aria-label="Save to wishlist">&#9825;</button>
+    </div>
+  </div>
+  {% endfor %}
+</div>
+{% else %}
+<div class="alert alert-info">No products found.</div>
+{% endif %}
+
+{% if pages > 1 %}
+<nav class="d-flex justify-content-center gap-2 mt-4">
+  {% if page > 1 %}
+  <a class="btn btn-outline-secondary" href="/shop?{{ base_qs }}&page={{ page - 1 }}">Previous</a>
+  {% endif %}
+  <span class="align-self-center">Page {{ page }} of {{ pages }}</span>
+  {% if page < pages %}
+  <a class="btn btn-outline-secondary" href="/shop?{{ base_qs }}&page={{ page + 1 }}">Next</a>
+  {% endif %}
+</nav>
+{% endif %}
+
+<script>
+(() => {
+  const hearts = document.querySelectorAll(".wish");
+
+  function paint(button, saved) {
+    button.dataset.saved = saved ? "1" : "";
+    button.textContent = saved ? "\u2665" : "\u2661";
+    button.classList.toggle("text-danger", saved);
+  }
+
+  // mark the products already in the wishlist
+  fetch("/api/wishlist")
+    .then((res) => (res.ok ? res.json() : []))
+    .then((items) => {
+      const saved = new Set(items.map((i) => i.product_id));
+      hearts.forEach((b) => paint(b, saved.has(Number(b.dataset.id))));
+    })
+    .catch(() => {});
+
+  hearts.forEach((b) => {
+    b.addEventListener("click", async () => {
+      b.disabled = true;
+      try {
+        const remove = b.dataset.saved === "1";
+        const res = await fetch("/api/wishlist/items/" + b.dataset.id, {
+          method: remove ? "DELETE" : "POST"
+        });
+        if (res.status === 401) { location.href = "/login"; return; }
+        if (res.ok) paint(b, !remove);
+      } catch {}
+      b.disabled = false;
+    });
+  });
+})();
+</script>
+{% endblock %}

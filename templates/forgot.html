@@ -1,0 +1,17 @@
+{% extends "base.html" %}
+{% block title %}Forgot password{% endblock %}
+
+{% block content %}
+<div class="auth-box mx-auto">
+  <h1 class="h3 mb-4">Forgot your password?</h1>
+  <div id="message" class="alert d-none" role="alert"></div>
+  <form id="forgot-form">
+    <label class="form-label" for="email">Email</label>
+    <input class="form-control mb-4" id="email" name="email" type="email"
+           autocomplete="email" required>
+    <button class="btn btn-brand w-100" type="submit">Send reset link</button>
+  </form>
+</div>
+{% endblock %}
+
+{% block scripts %}<script src="/static/password.js"></script>{% endblock %}

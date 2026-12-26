@@ -1,0 +1,48 @@
+:root {
+  --ink: #18232b;
+  --brand: #1f4e5f;
+  --brand-dark: #163945;
+  --accent: #e8a33d;
+  --line: #d5dfe1;
+}
+
+body {
+  font-family: "Figtree", system-ui, sans-serif;
+  color: var(--ink);
+  background: #f3f6f6;
+}
+
+h1, h2 { font-weight: 700; }
+a { color: var(--brand); }
+
+/* Header */
+.site-header { background: var(--brand); border-bottom: 4px solid var(--accent); }
+.site-header a { color: #fff; text-decoration: none; }
+.site-header a:hover { text-decoration: underline; }
+.brand { font-size: 1.35rem; font-weight: 700; }
+
+/* Cards */
+.auth-box, main section {
+  background: #fff;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 2rem;
+}
+.auth-box { max-width: 26rem; }
+main .row > section { align-self: flex-start; }
+@media (min-width: 768px) {
+  main .row { justify-content: space-between; }
+  main .row > section { width: 48%; }
+}
+
+/* Forms and buttons */
+.form-control { padding: 0.65rem 0.8rem; border-color: var(--line); }
+.form-control:focus, .form-check-input:focus {
+  border-color: var(--brand);
+  box-shadow: 0 0 0 3px rgba(31, 78, 95, 0.25);
+}
+.form-check-input:checked { background-color: var(--brand); border-color: var(--brand); }
+
+.btn-brand { background: var(--brand); color: #fff; font-weight: 600; padding: 0.65rem 1.25rem; }
+.btn-brand:hover, .btn-brand:focus-visible { background: var(--brand-dark); color: #fff; }
+.btn-brand:disabled { background: var(--brand); color: #fff; opacity: 0.6; }
