@@ -1,0 +1,390 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Admin</title>
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+</head>
+<body class="bg-light">
+<main class="container pb-5">
+  <h1 class="h3 mb-3">Admin dashboard</h1>
+  <p id="gate">Checking access...</p>
+  <div id="app" hidden>
+    <div id="msg" class="alert d-none"></div>
+    <ul class="nav nav-tabs mb-3" id="tabs"></ul>
+
+    <section id="overview"></section>
+
+    <section id="products" hidden>
+      <form id="product-form" class="card card-body mb-4">
+        <div class="row g-2">
+          <div class="col-md-3"><select id="p-category" class="form-select" required></select></div>
+          <div class="col-md-3"><input id="p-name" class="form-control" placeholder="Name" minlength="2" maxlength="200" required></div>
+          <div class="col-md-2"><input id="p-price" type="number" step="0.01" min="0.01" class="form-control" placeholder="Price" required></div>
+          <div class="col-md-2"><input id="p-stock" type="number" min="0" class="form-control" placeholder="Stock" required></div>
+          <div class="col-md-2 d-grid"><button class="btn btn-dark">Add product</button></div>
+          <div class="col-12"><textarea id="p-desc" class="form-control" rows="2" placeholder="Description" required></textarea></div>
+        </div>
+      </form>
+      <div id="product-list"></div>
+    </section>
+
+    <section id="categories" hidden>
+      <form id="category-form" class="d-flex gap-2 mb-3">
+        <input id="c-name" class="form-control" placeholder="New category name" minlength="2" maxlength="100" required>
+        <button class="btn btn-dark">Add</button>
+      </form>
+      <ul id="category-list" class="list-group"></ul>
+    </section>
+
+    <section id="orders" hidden>
+      <select id="order-filter" class="form-select w-auto mb-3">
+        <option value="">All orders</option>
+        <option>pending</option><option>paid</option><option>packed</option>
+        <option>shipped</option><option>delivered</option><option>cancelled</option>
+      </select>
+      <div id="order-list"></div>
+    </section>
+
+    <section id="reviews" hidden>
+      <div id="review-admin-list"></div>
+    </section>
+  </div>
+</main>
+
+<script>
+const $ = (id) => document.getElementById(id);
+
+function el(tag, cls = "", text) {
+  const n = document.createElement(tag);
+  if (cls) n.className = cls;
+  if (text !== undefined) n.textContent = text;
+  return n;
+}
+
+function notify(text, ok = true) {
+  const m = $("msg");
+  m.textContent = text;
+  m.className = "alert " + (ok ? "alert-success" : "alert-danger");
+}
+
+async function api(url, method = "GET", body, isForm = false) {
+  const opts = { method, headers: {} };
+  if (body && isForm) opts.body = body;
+  if (body && !isForm) {
+    opts.headers["Content-Type"] = "application/json";
+    opts.body = JSON.stringify(body);
+  }
+  const res = await fetch(url, opts);
+  if (res.status === 401) { location.href = "/login"; throw new Error("Please log in"); }
+  if (res.status === 204) return null;
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    const d = data.detail;
+    let text = "Check the values and try again.";
+    if (typeof d === "string") text = d;
+    else if (Array.isArray(d) && d.length) text = d[0].loc.slice(1).join(".") + ": " + d[0].msg;
+    throw new Error(method + " " + url + " — " + text);
+  }
+  return data;
+}
+
+async function run(fn, okText) {
+  try { await fn(); if (okText) notify(okText); }
+  catch (e) { notify(e.message, false); }
+}
+
+/* ---------- Overview ---------- */
+async function loadOverview() {
+  const s = await api("/api/admin/stats");
+  const c = s.orders_by_status;
+  const total = Object.values(c).reduce((a, b) => a + b, 0);
+  const box = $("overview");
+  box.replaceChildren();
+
+  const row = el("div", "row g-3 mb-4");
+  const card = (label, value) => {
+    const col = el("div", "col-6 col-md-3");
+    const body = el("div", "card card-body");
+    body.append(el("div", "text-muted small", label), el("div", "h4 mb-0", value));
+    col.append(body);
+    return col;
+  };
+  row.append(
+    card("Revenue", "₹" + s.revenue),
+    card("Total orders", total),
+    card("To pack", c.paid || 0),
+    card("Awaiting payment", c.pending || 0)
+  );
+  box.append(row, el("h2", "h6", "Low stock (5 or fewer)"));
+
+  const ul = el("ul", "list-group");
+  if (!s.low_stock.length) ul.append(el("li", "list-group-item", "All products are well stocked."));
+  for (const p of s.low_stock) ul.append(el("li", "list-group-item", `#${p.id} ${p.name} — ${p.stock} left`));
+  box.append(ul);
+}
+
+/* ---------- Categories ---------- */
+async function loadCategories() {
+  const cats = await api("/api/admin/categories");
+  const ul = $("category-list");
+  ul.replaceChildren();
+  for (const c of cats) {
+    const li = el("li", "list-group-item d-flex flex-wrap align-items-center gap-2");
+    li.append(
+      el("span", "me-auto", `#${c.id} ${c.name}`),
+      el("span", "badge " + (c.is_active ? "text-bg-success" : "text-bg-danger"),
+         c.is_active ? "Visible" : "Hidden")
+    );
+
+    const rename = el("button", "btn btn-sm btn-outline-secondary", "Rename");
+    rename.onclick = () => {
+      const name = prompt("New name for this category:", c.name);
+      if (!name || name.trim() === c.name) return;
+      run(async () => {
+        await api(`/api/admin/categories/${c.id}`, "PATCH", { name });
+        await loadCategories();
+      }, "Category renamed.");
+    };
+
+    const toggle = el("button", "btn btn-sm btn-outline-dark", c.is_active ? "Hide" : "Show");
+    toggle.onclick = () => run(async () => {
+      await api(`/api/admin/categories/${c.id}`, "PATCH", { is_active: !c.is_active });
+      await loadCategories();
+    }, c.is_active ? "Category hidden. Its products no longer show in the shop." : "Category is visible again.");
+
+    li.append(rename, toggle);
+    ul.append(li);
+  }
+}
+
+$("category-form").addEventListener("submit", (e) => {
+  e.preventDefault();
+  run(async () => {
+    await api("/api/admin/categories", "POST", { name: $("c-name").value });
+    $("c-name").value = "";
+    await loadCategories();
+  }, "Category added.");
+});
+
+/* ---------- Products ---------- */
+function productCard(p, names) {
+  const card = el("div", "card card-body mb-2");
+
+  const top = el("div", "d-flex flex-wrap gap-2 align-items-center mb-2");
+  top.append(
+    el("strong", "flex-grow-1", `#${p.id} ${p.name}`),
+    el("span", "badge text-bg-secondary", names[p.category_id] || "?"),
+    el("span", "badge " + (p.is_active ? "text-bg-success" : "text-bg-danger"), p.is_active ? "Active" : "Hidden")
+  );
+
+  const edit = el("div", "d-flex flex-wrap gap-2 align-items-center mb-2");
+
+  const catSelect = el("select", "form-select form-select-sm w-auto");
+  for (const [id, name] of Object.entries(names)) catSelect.add(new Option(name, id));
+  catSelect.value = String(p.category_id);
+
+  const price = el("input", "form-control form-control-sm w-auto");
+  price.type = "number"; price.step = "0.01"; price.min = "0.01"; price.value = p.price;
+  const stock = el("input", "form-control form-control-sm w-auto");
+  stock.type = "number"; stock.min = "0"; stock.value = p.stock;
+
+  const save = el("button", "btn btn-sm btn-dark", "Save changes");
+  save.onclick = () => run(async () => {
+    await api(`/api/admin/products/${p.id}`, "PATCH", {
+      category_id: Number(catSelect.value),
+      price: price.value,
+      stock: Number(stock.value),
+    });
+    await loadProducts();
+  }, "Saved.");
+
+  const toggle = el("button", "btn btn-sm btn-outline-secondary", p.is_active ? "Hide" : "Show");
+  toggle.onclick = () => run(async () => {
+    await api(`/api/admin/products/${p.id}`, "PATCH", { is_active: !p.is_active });
+    await loadProducts();
+  }, "Updated.");
+
+  edit.append(catSelect, el("span", "small", "₹"), price, el("span", "small", "Stock"), stock, save, toggle);
+
+  const pics = el("div", "d-flex flex-wrap gap-2 align-items-center");
+  for (const img of p.images) {
+    const wrap = el("div", "position-relative");
+    const pic = el("img", "rounded");
+    pic.src = "/media/" + img.file_path;
+    pic.height = 60;
+    const del = el("button", "btn btn-sm btn-danger position-absolute top-0 end-0 py-0 px-1", "×");
+    del.onclick = () => run(async () => {
+      await api(`/api/admin/images/${img.id}`, "DELETE");
+      await loadProducts();
+    }, "Image removed.");
+    wrap.append(pic, del);
+    pics.append(wrap);
+  }
+  const file = el("input", "form-control form-control-sm w-auto");
+  file.type = "file";
+  file.accept = "image/jpeg,image/png,image/webp";
+  file.onchange = () => file.files.length && run(async () => {
+    const fd = new FormData();
+    fd.append("file", file.files[0]);
+    await api(`/api/admin/products/${p.id}/images`, "POST", fd, true);
+    await loadProducts();
+  }, "Image uploaded.");
+  pics.append(file);
+
+  card.append(top, edit, pics);
+  return card;
+}
+
+async function loadProducts() {
+  const [cats, prods] = await Promise.all([
+    api("/api/admin/categories"),
+    api("/api/admin/products?size=100"),
+  ]);
+  const names = Object.fromEntries(cats.map((c) => [c.id, c.name]));
+
+  const select = $("p-category");
+  select.replaceChildren(new Option("Category...", ""));
+  for (const c of cats) select.add(new Option(c.name, c.id));
+
+  const list = $("product-list");
+  list.replaceChildren(...prods.map((p) => productCard(p, names)));
+  if (!prods.length) list.append(el("p", "text-muted", "No products yet."));
+}
+
+$("product-form").addEventListener("submit", (e) => {
+  e.preventDefault();
+  run(async () => {
+    await api("/api/admin/products", "POST", {
+      category_id: Number($("p-category").value),
+      name: $("p-name").value,
+      description: $("p-desc").value,
+      price: $("p-price").value,
+      stock: Number($("p-stock").value),
+    });
+    e.target.reset();
+    await loadProducts();
+  }, "Product added. Upload an image below it.");
+});
+
+/* ---------- Orders ---------- */
+async function loadOrders() {
+  const status = $("order-filter").value;
+  const orders = await api("/api/admin/orders" + (status ? "?status=" + encodeURIComponent(status) : ""));
+  const list = $("order-list");
+  list.replaceChildren();
+  if (!orders.length) list.append(el("p", "text-muted", "No orders."));
+
+  for (const o of orders) {
+    const card = el("div", "card card-body mb-2");
+    const head = el("div", "d-flex flex-wrap gap-2 justify-content-between");
+    head.append(
+      el("strong", "", `Order #${o.id} — ${o.email}`),
+      el("span", "badge text-bg-secondary", o.status)
+    );
+    card.append(head);
+    for (const i of o.items) card.append(el("div", "", `${i.name} × ${i.quantity} — ₹${i.price}`));
+    card.append(
+      el("div", "fw-bold mt-1", `Total: ₹${o.total}`),
+      el("div", "small text-muted", o.address),
+      el("div", "small text-muted mb-2", o.created_at)
+    );
+
+    if (o.refund_status) {
+      card.append(el("div", "text-danger small mb-1",
+        "Refund: " + o.refund_status + (o.refund_reason ? " — " + o.refund_reason : "")));
+    }
+    if (o.refund_status === "requested") {
+      for (const action of ["approve", "reject"]) {
+        const rb = el("button",
+          "btn btn-sm me-2 " + (action === "approve" ? "btn-warning" : "btn-outline-secondary"),
+          action === "approve" ? "Approve refund" : "Reject refund");
+        rb.onclick = () => run(async () => {
+          await api(`/api/admin/orders/${o.id}/refund`, "PATCH", { action });
+          await loadOrders();
+        }, action === "approve" ? "Refund approved." : "Refund rejected.");
+        card.append(rb);
+      }
+    }
+
+    for (const next of o.allowed) {
+      const b = el("button", "btn btn-sm me-2 " + (next === "cancelled" ? "btn-outline-danger" : "btn-dark"), "Mark " + next);
+      b.onclick = () => {
+        if (next === "cancelled" && !confirm("Cancel this order and return the stock?")) return;
+        run(async () => {
+          await api(`/api/admin/orders/${o.id}/status`, "PATCH", { status: next });
+          await loadOrders();
+        }, `Order #${o.id} is now ${next}.`);
+      };
+      card.append(b);
+    }
+    list.append(card);
+  }
+}
+$("order-filter").onchange = () => run(loadOrders);
+
+/* ---------- Reviews ---------- */
+async function loadReviews() {
+  const rows = await api("/api/admin/reviews");
+  const list = $("review-admin-list");
+  list.replaceChildren();
+  if (!rows.length) list.append(el("p", "text-muted", "No reviews yet."));
+  for (const r of rows) {
+    const card = el("div", "card card-body mb-2");
+    card.append(
+      el("strong", "", "\u2605".repeat(r.rating) + "  " + r.product + " — " + r.email),
+      el("div", "", r.comment || "(no comment)")
+    );
+    const b = el("button",
+      "btn btn-sm mt-2 " + (r.is_visible ? "btn-outline-danger" : "btn-outline-success"),
+      r.is_visible ? "Hide" : "Show");
+    b.onclick = () => run(async () => {
+      await api(`/api/admin/reviews/${r.id}`, "PATCH", { is_visible: !r.is_visible });
+      await loadReviews();
+    }, "Updated.");
+    card.append(b);
+    list.append(card);
+  }
+}
+
+/* ---------- Tabs and start ---------- */
+const SECTIONS = {
+  overview: loadOverview,
+  products: loadProducts,
+  categories: loadCategories,
+  orders: loadOrders,
+  reviews: loadReviews,
+};
+
+function show(name) {
+  $("msg").className = "alert d-none";
+  for (const key in SECTIONS) {
+    $(key).hidden = key !== name;
+    $("tab-" + key).classList.toggle("active", key === name);
+  }
+  run(SECTIONS[name]);
+}
+
+(async () => {
+  try {
+    const me = await api("/auth/me");
+    if (me.role !== "admin") { $("gate").textContent = "Admins only."; return; }
+  } catch { return; }
+
+  $("gate").hidden = true;
+  $("app").hidden = false;
+  for (const key in SECTIONS) {
+    const li = el("li", "nav-item");
+    const b = el("button", "nav-link text-capitalize", key);
+    b.id = "tab-" + key;
+    b.onclick = () => show(key);
+    li.append(b);
+    $("tabs").append(li);
+  }
+  show("overview");
+})();
+</script>
+<script src="/static/nav.js"></script>
+</body>
+</html>

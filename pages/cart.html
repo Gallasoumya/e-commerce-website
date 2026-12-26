@@ -1,0 +1,147 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>My Cart</title>
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+</head>
+<body class="bg-light">
+<main class="container py-4">
+  <h1 class="h3 mb-3">My Cart</h1>
+  <div id="msg" class="text-danger mb-3"></div>
+  <div id="list"></div>
+  <h2 id="total" class="h5 text-end mt-3"></h2>
+
+  <div class="text-end mt-3">
+    <select id="address" class="form-select mb-2"></select>
+    <button id="checkout" class="btn btn-success">Checkout and pay</button>
+    <p id="checkout-msg" class="mt-2"></p>
+  </div>
+</main>
+
+<script src="/static/pay.js"></script>
+<script>
+const list = document.getElementById("list");
+const msg = document.getElementById("msg");
+const total = document.getElementById("total");
+
+function make(tag, className, text) {
+  const node = document.createElement(tag);
+  node.className = className;
+  if (text !== undefined) node.textContent = text;
+  return node;
+}
+
+async function call(url, method = "GET", body) {
+  msg.textContent = "";
+  try {
+    const res = await fetch(url, {
+      method,
+      headers: body ? { "Content-Type": "application/json" } : {},
+      body: body ? JSON.stringify(body) : undefined
+    });
+    const data = await res.json().catch(() => ({}));
+    if (res.status === 401) msg.textContent = "Please log in first.";
+    else if (!res.ok) msg.textContent = typeof data.detail === "string" ? data.detail : "Something went wrong.";
+    else render(data);
+  } catch {
+    msg.textContent = "Could not reach the server.";
+  }
+}
+
+function button(label, style, action, disabled = false) {
+  const b = make("button", "btn btn-sm " + style, label);
+  b.disabled = disabled;
+  b.onclick = () => { b.disabled = true; action().then(() => { b.disabled = disabled; }); };
+  return b;
+}
+
+function render(cart) {
+  list.replaceChildren();
+  total.textContent = "";
+  if (!cart.items.length) {
+    list.append(make("p", "text-muted", "Your cart is empty."));
+    return;
+  }
+  for (const item of cart.items) {
+    const url = "/api/cart/items/" + item.product_id;
+    const row = make("div", "card card-body mb-2 d-flex flex-row flex-wrap align-items-center gap-3");
+
+    if (item.image) {
+      const img = make("img", "rounded");
+      img.src = "/media/" + item.image;
+      img.alt = item.name;
+      img.width = 80;
+      row.append(img);
+    }
+
+    const info = make("div", "flex-grow-1");
+    info.append(make("div", "fw-bold", item.name), make("div", "", "₹" + item.unit_price));
+    if (!item.available) info.append(make("div", "text-danger", "Not available in this quantity"));
+
+    row.append(
+      info,
+      button("−", "btn-outline-dark", () => call(url, "PATCH", { quantity: item.quantity - 1 }), item.quantity <= 1),
+      make("span", "fw-bold", item.quantity),
+      button("+", "btn-outline-dark", () => call(url, "PATCH", { quantity: item.quantity + 1 }), item.quantity >= 10),
+      make("span", "fw-bold", "₹" + item.line_total),
+      button("Remove", "btn-outline-danger", () => call(url, "DELETE"))
+    );
+    list.append(row);
+  }
+  total.textContent = "Subtotal (" + cart.item_count + " items): ₹" + cart.subtotal;
+}
+
+call("/api/cart");
+
+/* ---------- Checkout and payment ---------- */
+(() => {
+  const select = document.getElementById("address");
+  const btn = document.getElementById("checkout");
+  const out = document.getElementById("checkout-msg");
+  const say = (text) => { out.textContent = text; };
+
+  fetch("/api/checkout/addresses")
+    .then((res) => (res.ok ? res.json() : Promise.reject()))
+    .then((rows) => {
+      for (const a of rows) select.add(new Option(a.label, a.id));
+      if (!rows.length) {
+        btn.disabled = true;
+        out.append("Add an address in ");
+        const link = document.createElement("a");
+        link.href = "/account";
+        link.textContent = "My account";
+        out.append(link, " first.");
+      }
+    })
+    .catch(() => {
+      btn.disabled = true;
+      say("Could not load your addresses. Please refresh or log in again.");
+    });
+
+  btn.onclick = async () => {
+    btn.disabled = true;
+    say("");
+    try {
+      const res = await fetch("/api/checkout", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ address_id: Number(select.value) })
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        say(typeof data.detail === "string" ? data.detail : "Something went wrong.");
+      } else {
+        await startPayment(data.order_id, say);
+      }
+    } catch {
+      say("Something went wrong. Please try again.");
+    }
+    btn.disabled = false;
+  };
+})();
+</script>
+<script src="/static/nav.js"></script>
+</body>
+</html>

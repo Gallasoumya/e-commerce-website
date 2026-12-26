@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>My Wishlist</title>
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+</head>
+<script src="/static/nav.js"></script>
+<body class="bg-light">
+<main class="container py-4">
+  <div class="d-flex justify-content-between mb-3">
+    <h1 class="h3">My Wishlist</h1>
+    <div><a href="/shop">Shop</a></div>
+  </div>
+  <div id="msg" class="mb-3"></div>
+  <div id="list" class="row g-3"></div>
+</main>
+
+<script>
+const list = document.getElementById("list");
+const msg = document.getElementById("msg");
+
+async function api(url, options = {}) {
+  const res = await fetch(url, options);
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    throw new Error(res.status === 401 ? "Please log in first." : data.detail || "Something went wrong.");
+  }
+  return data;
+}
+
+function make(tag, className, text) {
+  const node = document.createElement(tag);
+  node.className = className;
+  if (text) node.textContent = text;
+  return node;
+}
+
+function button(label, style, action) {
+  const b = make("button", "btn btn-sm me-2 " + style, label);
+  b.onclick = async () => {
+    b.disabled = true;
+    try { await action(); }
+    catch (e) { msg.textContent = e.message; }
+    b.disabled = false;
+  };
+  return b;
+}
+
+function render(items) {
+  list.replaceChildren();
+  if (!items.length) {
+    list.append(make("p", "text-muted", "Your wishlist is empty."));
+    return;
+  }
+  for (const p of items) {
+    const col = make("div", "col-sm-6 col-lg-3");
+    const card = make("div", "card h-100");
+    const body = make("div", "card-body");
+
+    if (p.image) {
+      const img = make("img", "card-img-top");
+            img.src = "/media/" + p.image;
+      img.alt = p.name;
+      card.append(img);
+    }
+
+    body.append(make("h2", "h6", p.name), make("p", "", "₹" + p.price));
+
+    if (p.in_stock) {
+      body.append(button("Add to cart", "btn-primary", async () => {
+        await api("/api/cart/items", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ product_id: p.product_id, quantity: 1 })
+        });
+        msg.textContent = "Added to cart.";
+      }));
+    } else {
+      body.append(make("span", "badge text-bg-secondary me-2", "Out of stock"));
+    }
+
+    body.append(button("Remove", "btn-outline-danger", async () => {
+      render(await api("/api/wishlist/items/" + p.product_id, { method: "DELETE" }));
+    }));
+
+    card.append(body);
+    col.append(card);
+    list.append(col);
+  }
+}
+
+api("/api/wishlist").then(render).catch(e => { msg.textContent = e.message; });
+</script>
+</body>
+</html>
